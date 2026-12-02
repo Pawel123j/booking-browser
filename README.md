@@ -70,7 +70,7 @@ Remote check results must be verified on the final PR commit before merging.
 
 ## Data and deployment limits
 
-Local email lookup is a convenience for this demo, not identity verification. Do not enter real customer information. Clearing browser storage removes bookings; a successful JSON export is the portable backup. The repository includes a GitHub Pages workflow, but no hosted deployment is verified here.
+Local email lookup is a convenience for this demo, not identity verification. Do not enter real customer information. The demo records use reserved `example.com`/`example.test` addresses and phone numbers starting with `+48 000`, which cannot be assigned in Poland. On GitHub Pages every project site of the same account shares the `<account>.github.io` origin and therefore the same `localStorage`; any page published there can read this demo's saved data. Nothing is sent to a server; the outbox and JSON export stay in the browser and in files you download. Clearing browser storage removes bookings; a successful JSON export is the portable backup. The repository includes a GitHub Pages workflow, but no hosted deployment is verified here.
 
 ## Main files
 
