@@ -59,8 +59,11 @@ Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if Chromium is installed outside Playw
 Chromium's sandbox stays enabled. CI uses the Ubuntu runner's system Chrome;
 local containers must permit its sandbox and loopback server to start.
 
-Validation on 2026-11-12: a clean `npm ci`, 56 unit tests, the static build and
-3 browser scenarios on `_site` passed with Node 24.19 and sandboxed Chromium.
+Validation on 2026-12-02 from a fresh clone: `npm ci`, 79 unit tests, the static
+build, `node --check app.js` and 4 browser scenarios on `_site` passed with Node
+24.23. That container could not start Chromium's sandbox, so the browser
+scenarios ran unsandboxed there; CI runs them sandboxed. On Node older than
+24.16, `npm ci` only warns (`EBADENGINE`), so check `node --version` first.
 The dependency audit reported zero findings. CI also checks all dependency
 advisories, JavaScript syntax, CodeQL security queries and Git history secrets.
 Remote check results must be verified on the final PR commit before merging.
