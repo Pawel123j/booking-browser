@@ -8,6 +8,7 @@ import {
   weekdayMap,
   localDatePartsInZone,
   zonedDateToUtcIso,
+  calendarDaysBetween,
 } from "../dateUtils.js";
 
 describe("toDateInputValue", () => {
@@ -110,5 +111,32 @@ describe("zonedDateToUtcIso", () => {
     expect(iso).toBe("2026-01-15T09:00:00.000Z");
     const parts = localDatePartsInZone(new Date(iso), "Europe/London");
     expect(parts).toMatchObject({ year: 2026, month: 1, day: 15 });
+  });
+});
+
+describe("calendarDaysBetween", () => {
+  it("steps across month and year ends without skipping or repeating a day", () => {
+    expect(calendarDaysBetween("2026-11-30", "2026-12-01").map((day) => [day.dateString, day.weekday]))
+      .toEqual([["2026-11-30", 1], ["2026-12-01", 2]]);
+    expect(calendarDaysBetween("2026-12-31", "2027-01-01").map((day) => day.dateString))
+      .toEqual(["2026-12-31", "2027-01-01"]);
+    expect(calendarDaysBetween("2026-03-28", "2026-03-30")).toHaveLength(3); // spring DST weekend
+  });
+
+  it("names the same days in any host time zone", () => {
+    const originalTz = process.env.TZ;
+    try {
+      for (const hostZone of ["UTC", "Pacific/Kiritimati", "Pacific/Honolulu"]) {
+        process.env.TZ = hostZone;
+        expect(calendarDaysBetween("2026-12-01", "2026-12-01")[0]).toEqual({ year: 2026, month: 12, day: 1, weekday: 2, dateString: "2026-12-01" });
+      }
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz;
+    }
+  });
+
+  it("returns [] for invalid or reversed ranges", () => {
+    expect(calendarDaysBetween("", "")).toEqual([]);
+    expect(calendarDaysBetween("2026-12-02", "2026-12-01")).toEqual([]);
   });
 });

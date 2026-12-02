@@ -37,6 +37,32 @@ export function weekdayMap(shortName) {
   return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[shortName] ?? 0;
 }
 
+// Inclusive list of calendar days named by two "YYYY-MM-DD" strings. The
+// strings are parsed exactly as before (host-local noon), but only their
+// calendar fields are kept and the days are stepped in UTC, so a day never
+// moves into a neighbouring date (or month) when the host and the resource
+// are in different time zones. Returns [] for invalid or reversed ranges.
+export function calendarDaysBetween(from, to) {
+  const start = new Date(`${from}T12:00:00`);
+  const end = new Date(`${to}T12:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
+  const first = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  const last = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+  const days = [];
+  for (let instant = first; instant <= last; instant += 86_400_000) {
+    const date = new Date(instant);
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth() + 1;
+    const day = date.getUTCDate();
+    days.push({
+      year, month, day,
+      weekday: date.getUTCDay(),
+      dateString: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    });
+  }
+  return days;
+}
+
 export function localDatePartsInZone(date, timeZone) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,

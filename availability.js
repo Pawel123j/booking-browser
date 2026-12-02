@@ -6,8 +6,7 @@
 import {
   toMinutes,
   overlaps,
-  weekdayMap,
-  localDatePartsInZone,
+  calendarDaysBetween,
   zonedDateToUtcIso,
   addMinutesIso,
 } from "./dateUtils.js";
@@ -29,8 +28,8 @@ export function isWithinBreak(resource, weekday, slotStartMinute, slotEndMinute)
  * @param {object} service
  * @param {object} resource
  * @param {object} options
- * @param {string} options.from              - "YYYY-MM-DD"
- * @param {string} options.to                - "YYYY-MM-DD"
+ * @param {string} options.from              - "YYYY-MM-DD", first calendar day in resource.timeZone
+ * @param {string} options.to                - "YYYY-MM-DD", last calendar day (inclusive) in resource.timeZone
  * @param {Date}   [options.now]             - reference "now" (defaults to current time)
  * @param {Array}  [options.appointments]    - existing appointments to check conflicts against; occupancy
  *                                             is [startsAt, occupancyEndsAt), so back-to-back visits may touch
@@ -54,15 +53,10 @@ export function computeAvailability(service, resource, options = {}) {
 
   if (!service || !resource || !from || !to) return [];
 
-  const fromDate = new Date(`${from}T12:00:00`);
-  const toDate = new Date(`${to}T12:00:00`);
-  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime()) || fromDate > toDate) return [];
-
+  // `from` and `to` name calendar days in the resource's time zone.
   const results = [];
-  for (let cursor = new Date(fromDate); cursor <= toDate; cursor.setDate(cursor.getDate() + 1)) {
-    const parts = localDatePartsInZone(cursor, resource.timeZone);
-    const weekday = weekdayMap(parts.weekdayShort);
-    const localDateString = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+  for (const parts of calendarDaysBetween(from, to)) {
+    const { weekday, dateString: localDateString } = parts;
     if ((resource.blackoutDates || []).includes(localDateString)) continue;
 
     const windows = resource.weeklyHours?.[weekday] || [];

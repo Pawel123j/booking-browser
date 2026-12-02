@@ -4,7 +4,7 @@ import {
   daysAgoIso,
   nextWeekdayAt,
   toDateInputValue,
-  localDatePartsInZone,
+  calendarDaysBetween,
   overlaps,
   formatDateRange,
   formatSlotMeta,
@@ -443,9 +443,8 @@ function renderAvailability() {
     return;
   }
 
-  const from = new Date(`${els.fromInput.value}T12:00:00`);
-  const to = new Date(`${els.toInput.value}T12:00:00`);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) {
+  const days = calendarDaysBetween(els.fromInput.value, els.toInput.value);
+  if (!days.length) {
     els.availabilityBoard.appendChild(emptyState("Zakres dat jest niepoprawny."));
     return;
   }
@@ -462,19 +461,20 @@ function renderAvailability() {
   daySelect.replaceChildren();
   const template = document.getElementById("dayColumnTemplate");
   const slotTemplate = document.getElementById("slotTemplate");
-  for (let cursor = new Date(from); cursor <= to; cursor.setDate(cursor.getDate() + 1)) {
-    const parts = localDatePartsInZone(cursor, resource.timeZone);
-    const dayKey = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+  for (const day of days) {
+    const dayKey = day.dateString;
+    // UTC noon of the named day, formatted in UTC, so labels match dayKey.
+    const labelDate = new Date(Date.UTC(day.year, day.month - 1, day.day, 12));
     const column = template.content.firstElementChild.cloneNode(true);
     column.dataset.day = dayKey;
-    const option = el("option", "", new Intl.DateTimeFormat("pl-PL", { timeZone: resource.timeZone, weekday: "short", day: "numeric", month: "short" }).format(cursor));
+    const option = el("option", "", new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(labelDate));
     option.value = dayKey; daySelect.appendChild(option);
     column.querySelector(".day-title").textContent = new Intl.DateTimeFormat("pl-PL", {
-      timeZone: resource.timeZone,
+      timeZone: "UTC",
       weekday: "long",
       day: "2-digit",
       month: "long",
-    }).format(cursor);
+    }).format(labelDate);
     const slots = grouped.get(dayKey) || [];
     const freeCount = slots.filter((slot) => !slot.blocked).length;
     column.querySelector(".day-meta").textContent = `${freeCount} wolnych slotów`;

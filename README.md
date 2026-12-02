@@ -20,7 +20,7 @@ The screenshot is captured from the running app at a 390 × 844 viewport by the 
 
 ## What it demonstrates
 
-- Time-zone-aware availability with working hours, breaks, appointment buffers, and conflict checks. A visit plus its buffer is end-exclusive: the next slot may start at exactly the minute the buffer ends, but not one minute earlier.
+- Time-zone-aware availability with working hours, breaks, appointment buffers, and conflict checks. The selected date range names calendar days in the specialist's time zone, whatever the browser's zone, so a range ending on the last day of a month never shows the next month's first day. A visit plus its buffer is end-exclusive: the next slot may start at exactly the minute the buffer ends, but not one minute earlier.
 - Booking, rescheduling, cancellation, and wait-list promotion, with email represented by a local outbox.
 - JSON backup and restore. Imports are checked for supported schema versions, valid records, dates, IDs, and service/specialist references before they can replace the current state.
 - Storage recovery. When storage is blocked or full, the app keeps working in the current tab and displays that changes are temporary. A damaged saved value is never replaced by ordinary edits. Explicit recovery saves a byte-for-byte copy under a separate recovery key before replacing the active value. A changed value from another tab or a failed backup blocks recovery. Export session changes before closing the tab.
