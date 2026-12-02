@@ -63,6 +63,47 @@ describe("actual application bootstrap and persistence", () => {
     expect(document.getElementById("bookingStatus").textContent).toContain("pamięci");
   });
 
+  describe("saving one selected slot twice", () => {
+    const saved = () => JSON.parse(localStorage.getItem(KEY));
+    const status = () => document.getElementById("bookingStatus").textContent;
+    const selectFirstFreeSlot = () => {
+      loadSlots();
+      document.querySelector("#availabilityBoard .slot-chip:not([disabled])").click();
+      document.getElementById("nameInput").value = "Synthetic Customer";
+      document.getElementById("emailInput").value = "synthetic@example.test";
+    };
+    const submit = () => document.getElementById("bookingForm").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    beforeEach(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
+
+    it("creates one visit and one confirmation when the form is submitted twice", async () => {
+      await start();
+      const before = saved();
+      selectFirstFreeSlot();
+      submit();
+      const after = saved();
+      expect(after.appointments).toHaveLength(before.appointments.length + 1);
+      submit();
+      expect(status()).toContain("Wybierz termin");
+      expect(saved().appointments).toHaveLength(before.appointments.length + 1);
+      expect(saved().mailbox).toHaveLength(after.mailbox.length);
+    });
+
+    it("does not add a second visit when another tab already saved that slot", async () => {
+      await start();
+      selectFirstFreeSlot();
+      submit();
+      const withBooking = saved();
+      const booked = withBooking.appointments.at(-1);
+      localStorage.setItem(KEY, JSON.stringify({ ...withBooking, appointments: withBooking.appointments.slice(0, -1) }));
+      selectFirstFreeSlot(); // the same, now free again, slot
+      localStorage.setItem(KEY, JSON.stringify(withBooking)); // the other tab saves it first
+      submit();
+      expect(status()).toContain("zgarnął");
+      expect(saved().appointments.filter((item) => item.startsAt === booked.startsAt && item.status === "CONFIRMED")).toHaveLength(1);
+      expect(saved().appointments).toHaveLength(withBooking.appointments.length);
+    });
+  });
+
   it("rejects invalid nested rows instead of crashing the renderer", async () => {
     await start();
     const data = JSON.parse(localStorage.getItem(KEY));

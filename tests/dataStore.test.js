@@ -34,4 +34,29 @@ describe("validateData", () => {
   ])("rejects malformed or orphaned imported state", (data) => {
     expect(() => validateData(data)).toThrow();
   });
+
+  describe("one booking saved twice", () => {
+    const booking = {
+      id: "booking-1", resourceId: 2, serviceId: 1, status: "CONFIRMED",
+      customerName: "Synthetic", customerEmail: "synthetic@example.test", phone: "", notesCustomer: "", priority: "normal",
+      createdAt: "2026-11-20T10:00:00Z", startsAt: "2026-11-30T08:00:00.000Z", endsAt: "2026-11-30T08:30:00.000Z",
+      occupancyEndsAt: "2026-11-30T08:30:00.000Z", referenceCode: "BK-TEST", resourceName: "Anna", serviceName: "Consultation",
+      clientTimeZone: "Europe/Warsaw",
+    };
+
+    it("rejects the same record stored twice instead of counting two visits", () => {
+      expect(() => validateData({ ...validData, appointments: [booking, booking] })).toThrow(/rezerwacje: rekord lub ID/);
+    });
+
+    it("keeps exactly one visit when a snapshot is validated and saved again", () => {
+      const once = validateData({ ...validData, appointments: [booking] });
+      expect(validateData(once).appointments).toEqual([booking]);
+    });
+
+    it("checks records, not schedules: a second ID for the same slot is accepted", () => {
+      // Conflicts are prevented where bookings are written (app.js createBooking),
+      // so backups made by earlier versions keep importing unchanged.
+      expect(validateData({ ...validData, appointments: [booking, { ...booking, id: "booking-2" }] }).appointments).toHaveLength(2);
+    });
+  });
 });
