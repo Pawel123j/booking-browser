@@ -90,17 +90,18 @@ describe("actual application bootstrap and persistence", () => {
 
     it("does not add a second visit when another tab already saved that slot", async () => {
       await start();
+      const withoutBooking = localStorage.getItem(KEY);
       selectFirstFreeSlot();
       submit();
-      const withBooking = saved();
-      const booked = withBooking.appointments.at(-1);
-      localStorage.setItem(KEY, JSON.stringify({ ...withBooking, appointments: withBooking.appointments.slice(0, -1) }));
-      selectFirstFreeSlot(); // the same, now free again, slot
-      localStorage.setItem(KEY, JSON.stringify(withBooking)); // the other tab saves it first
+      const withBooking = localStorage.getItem(KEY);
+      const booked = saved().appointments.at(-1);
+      localStorage.setItem(KEY, withoutBooking); // rewind: the slot is free again
+      selectFirstFreeSlot(); // the same slot
+      localStorage.setItem(KEY, withBooking); // the other tab saves it first
       submit();
       expect(status()).toContain("zgarnął");
+      expect(localStorage.getItem(KEY)).toBe(withBooking);
       expect(saved().appointments.filter((item) => item.startsAt === booked.startsAt && item.status === "CONFIRMED")).toHaveLength(1);
-      expect(saved().appointments).toHaveLength(withBooking.appointments.length);
     });
   });
 
