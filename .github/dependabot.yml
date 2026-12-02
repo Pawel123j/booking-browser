@@ -5,3 +5,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # Every github/codeql-action step must use the same version; separate
+      # PRs for init and analyze fail CodeQL with a version mismatch.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
