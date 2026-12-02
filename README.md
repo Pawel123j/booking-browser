@@ -24,7 +24,7 @@ The screenshot is captured from the running app at a 390 × 844 viewport by the 
 - Booking, rescheduling, cancellation, and wait-list promotion, with email represented by a local outbox. A chosen time stays selected only while it is still listed for the shown dates and filters; changing the date range away from it, or the time passing, clears it, and saving re-checks it first.
 - JSON backup and restore. Imports are checked for supported schema versions, valid records, dates, IDs, and service/specialist references before they can replace the current state.
 - Storage recovery. When storage is blocked or full, the app keeps working in the current tab and displays that changes are temporary. A damaged saved value is never replaced by ordinary edits. Explicit recovery saves a byte-for-byte copy under a separate recovery key before replacing the active value. A changed value from another tab or a failed backup blocks recovery. Export session changes before closing the tab.
-- Keyboard-accessible tabs, responsive layouts, and light/dark themes.
+- Keyboard-accessible tabs, responsive layouts, and light/dark themes. Choosing a time with the keyboard never leaves focus on the page body: on screens up to 900 px wide it moves to the booking summary, so the next Tab reaches the name field; on wider screens it stays on the chosen time.
 
 ## Checks
 

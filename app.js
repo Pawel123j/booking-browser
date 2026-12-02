@@ -523,7 +523,16 @@ function selectSlot(slot) {
   els.selectedSlotLabel.textContent = formatDateRange(slot.startsAt, slot.endsAt, resource?.timeZone);
   els.selectedSlotSubtext.textContent = `Specjalista: ${resource?.name || "-"} • strefa: ${resource?.timeZone || "-"}`;
   renderAvailability();
-  if (window.matchMedia("(max-width: 900px)").matches) els.bookingForm.scrollIntoView({ behavior: "smooth", block: "center" });
+  // renderAvailability rebuilt the board, so the chip that had focus is gone.
+  // Keep keyboard focus off <body>: on narrow screens follow the scroll to the
+  // form summary (the next Tab reaches the name field); otherwise return to
+  // the re-rendered selected chip.
+  if (window.matchMedia("(max-width: 900px)").matches) {
+    els.bookingForm.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("selectedSlotBox").focus({ preventScroll: true });
+  } else {
+    els.availabilityBoard.querySelector(".slot-chip.selected")?.focus();
+  }
 }
 
 // A selection stays only while its slot is part of the availability that is

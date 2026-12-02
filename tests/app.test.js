@@ -164,6 +164,38 @@ describe("actual application bootstrap and persistence", () => {
     });
   });
 
+  describe("keyboard focus after choosing a slot", () => {
+    const chooseFirstFreeWithKeyboard = () => {
+      loadSlots();
+      const chip = document.querySelector("#availabilityBoard .slot-chip:not([disabled])");
+      chip.focus();
+      chip.click(); // Enter/Space on a <button> dispatches click
+      return chip.querySelector(".slot-time").textContent;
+    };
+    afterEach(() => { delete window.HTMLElement.prototype.scrollIntoView; });
+
+    it.each([
+      [390, true, (time) => {
+        expect(document.activeElement.id).toBe("selectedSlotBox");
+        expect(document.activeElement.textContent).toContain("Wybrany termin");
+        expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+      }],
+      [1280, false, (time) => {
+        expect(document.activeElement.matches(".slot-chip.selected")).toBe(true);
+        expect(document.activeElement.getAttribute("aria-pressed")).toBe("true");
+        expect(document.activeElement.textContent).toContain(time);
+      }],
+    ])("does not drop focus to <body> at %ipx", async (_width, narrow, check) => {
+      vi.stubGlobal("matchMedia", (query) => ({ matches: narrow && query === "(max-width: 900px)" }));
+      window.HTMLElement.prototype.scrollIntoView = vi.fn();
+      await start();
+      const time = chooseFirstFreeWithKeyboard();
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.getElementById("selectedSlotLabel").textContent).not.toBe("brak");
+      check(time);
+    });
+  });
+
   it("rejects invalid nested rows instead of crashing the renderer", async () => {
     await start();
     const data = JSON.parse(localStorage.getItem(KEY));
