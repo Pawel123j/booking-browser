@@ -196,6 +196,74 @@ describe("actual application bootstrap and persistence", () => {
     });
   });
 
+  describe("a cancelled slot returns to the pool", () => {
+    // Synthetic dataset: one 60-minute slot on Mon 2026-11-23 09:00 Warsaw, held by one booking.
+    const dataset = (waiting) => ({
+      schemaVersion: 1,
+      services: [{ id: 1, name: "Visit", category: "Test", durationMinutes: 60, slotStepMinutes: 60, bufferAfterMinutes: 0, price: 1 }],
+      resources: [{ id: 1, name: "Resource", role: "Role", locationName: "Room", notes: "", timeZone: "Europe/Warsaw", weeklyHours: { 1: [["09:00", "10:00"]] }, breakHours: {}, blackoutDates: [] }],
+      appointments: [{
+        id: "held", resourceId: 1, serviceId: 1, status: "CONFIRMED", customerName: "Holder", customerEmail: "holder@example.test", phone: "", notesCustomer: "", priority: "normal",
+        createdAt: "2026-11-19T10:00:00.000Z", startsAt: "2026-11-23T08:00:00.000Z", endsAt: "2026-11-23T09:00:00.000Z", occupancyEndsAt: "2026-11-23T09:00:00.000Z",
+        referenceCode: "BK-HELD", resourceName: "Resource", serviceName: "Visit", clientTimeZone: "Europe/Warsaw",
+      }],
+      waitlist: waiting ? [{
+        id: "waiting", resourceId: 1, serviceId: 1, status: "WAITING", customerName: "Waiting", customerEmail: "waiting@example.test", phone: "", notesCustomer: "", priority: "normal",
+        createdAt: "2026-11-19T11:00:00.000Z", desiredFrom: "2026-11-23", desiredTo: "2026-11-23",
+      }] : [],
+      mailbox: [],
+    });
+    const saved = () => JSON.parse(localStorage.getItem(KEY));
+    const chip = () => document.querySelector('#availabilityBoard [data-day="2026-11-23"] .slot-chip');
+    const showDay = () => {
+      document.getElementById("fromInput").value = "2026-11-23";
+      document.getElementById("toInput").value = "2026-11-23";
+      loadSlots();
+    };
+    const cancelHeld = () => {
+      document.getElementById("lookupEmailInput").value = "holder@example.test";
+      click("loadMyBookingsBtn");
+      document.querySelector("#appointmentsContainer .cancel-btn:not([disabled])").click();
+    };
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T10:00:00Z") });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("frees the slot for a new booking when nobody is waiting", async () => {
+      localStorage.setItem(KEY, JSON.stringify(dataset(false)));
+      await start();
+      showDay();
+      expect(chip().disabled).toBe(true);
+      cancelHeld();
+      expect(chip().disabled).toBe(false);
+      expect(saved().appointments.map((item) => item.status)).toEqual(["CANCELLED"]);
+      chip().click();
+      document.getElementById("nameInput").value = "Next Customer";
+      document.getElementById("emailInput").value = "next@example.test";
+      document.getElementById("bookingForm").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      expect(saved().appointments.map((item) => `${item.customerName}:${item.status}:${item.startsAt}`))
+        .toEqual(["Holder:CANCELLED:2026-11-23T08:00:00.000Z", "Next Customer:CONFIRMED:2026-11-23T08:00:00.000Z"]);
+    });
+
+    it("hands the slot to the oldest matching waiting entry", async () => {
+      localStorage.setItem(KEY, JSON.stringify(dataset(true)));
+      await start();
+      showDay();
+      cancelHeld();
+      const data = saved();
+      expect(data.appointments.map((item) => `${item.customerName}:${item.status}:${item.startsAt}`))
+        .toEqual(["Holder:CANCELLED:2026-11-23T08:00:00.000Z", "Waiting:CONFIRMED:2026-11-23T08:00:00.000Z"]);
+      expect(data.waitlist.map((item) => item.status)).toEqual(["PROMOTED"]);
+      expect(data.mailbox.map((mail) => `${mail.to}:${mail.subject}`)).toEqual([
+        "holder@example.test:Anulowanie rezerwacji",
+        "waiting@example.test:Zwolnił się termin z listy oczekujących",
+      ]);
+      expect(chip().disabled).toBe(true);
+    });
+  });
+
   it("rejects invalid nested rows instead of crashing the renderer", async () => {
     await start();
     const data = JSON.parse(localStorage.getItem(KEY));
