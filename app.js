@@ -152,7 +152,9 @@ const bookingStore = createBookingStore({
   onChange: ({ problem, original }) => {
     storageProblem = problem;
     originalStorage = original;
-    document.getElementById("recoverDataBtn").hidden = original === null;
+    // Offer the raw original only while it is the damaged value being kept
+    // aside (as introduced in ceb82a1); a healthy save is covered by Eksport JSON.
+    document.getElementById("recoverDataBtn").hidden = !(problem === "invalid" && original !== null);
     document.getElementById("retrySaveBtn").hidden = !problem;
     document.getElementById("reloadStorageBtn").hidden = !problem;
     document.getElementById("retrySaveBtn").disabled = problem === "read" || problem === "conflict";

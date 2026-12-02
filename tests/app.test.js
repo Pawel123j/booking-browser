@@ -301,6 +301,20 @@ describe("actual application bootstrap and persistence", () => {
     expect(JSON.parse(localStorage.getItem(KEY)).waitlist.some((w) => w.customerName === "Paweł Kowalski")).toBe(true);
   });
 
+  it("offers the original save for download only while it is damaged", async () => {
+    const recover = () => document.getElementById("recoverDataBtn");
+    await start();
+    expect(recover().hidden).toBe(true); // healthy first visit
+    vi.resetModules();
+    document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+    localStorage.setItem(KEY, "{ damaged");
+    await start();
+    expect(recover().hidden).toBe(false);
+    click("retrySaveBtn"); // explicit recovery keeps a byte-exact copy first
+    expect(warning().hidden).toBe(true);
+    expect(recover().hidden).toBe(true);
+  });
+
   it("retains a byte-exact recovery copy before explicit replacement of corrupt storage", async () => {
     const raw = "{ user data that must survive";
     localStorage.setItem(KEY, raw);
