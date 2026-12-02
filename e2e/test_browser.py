@@ -20,7 +20,7 @@ def test_booking_create_reschedule_backup_restore_cancel(tmp_path):
         page.locator('.slot-chip:not([disabled])').first.click()
         page.locator('#nameInput').fill('Browser Customer')
         page.locator('#emailInput').fill('browser@example.test')
-        page.locator('#phoneInput').fill('+48500600700')
+        page.locator('#phoneInput').fill('+48000000005')
         page.get_by_role('button',name='Zapisz rezerwację',exact=True).click()
         page.locator('#lookupEmailInput').fill('browser@example.test')
         page.locator('#loadMyBookingsBtn').click()
@@ -67,7 +67,7 @@ def test_storage_quota_keeps_booking_usable_in_memory():
         page.locator('.slot-chip:not([disabled])').first.click()
         page.locator('#nameInput').fill('Memory Customer')
         page.locator('#emailInput').fill('memory@example.test')
-        page.locator('#phoneInput').fill('+48500600700')
+        page.locator('#phoneInput').fill('+48000000005')
         page.get_by_role('button',name='Zapisz rezerwację',exact=True).click()
         expect(page.locator('#storageStatus')).to_contain_text('Nie zapisano zmian')
         page.evaluate("window.__restoreSetItem()")
@@ -91,3 +91,21 @@ def test_accessibility_keyboard_tabs_and_mobile():
         page.keyboard.press('Enter')
         assert_accessible(page, REPO, 'booking-dark')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+def test_pages_project_prefix_keeps_every_request_inside_it(tmp_path):
+    # GitHub Pages serves this repository under /<repo>/, not at the site root.
+    # The other scenarios serve _site at the root, where a root-absolute path
+    # such as "/app.js" would still load, so mount the artifact under a prefix.
+    (tmp_path / 'booking-browser').symlink_to(REPO / '_site', target_is_directory=True)
+    with static_site(tmp_path) as url, browser() as b:
+        page = b.new_page(viewport={'width': 1280, 'height': 900})
+        errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
+        responses = []; page.on('response', lambda r: responses.append((r.status, r.url)))
+        page.goto(url + '/booking-browser')  # typed without the trailing slash
+        expect(page.locator('.slot-chip').first).to_be_visible()
+        assert page.url == url + '/booking-browser/'
+        assets = [(status, u) for status, u in responses if status != 301]
+        assert assets and all(status == 200 for status, _ in assets), assets
+        assert all(u.startswith(url + '/booking-browser/') for _, u in assets), assets
+        assert {u.rsplit('/', 1)[-1] for _, u in assets} >= {'styles.css', 'app.js', 'dateUtils.js', 'storage.js', 'dataStore.js', 'availability.js'}
+        assert not errors, errors

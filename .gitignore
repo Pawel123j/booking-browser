@@ -10,3 +10,4 @@ e2e/__pycache__/
 .venv-e2e/
 
 _site/
+.pages-preview/

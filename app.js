@@ -4,7 +4,7 @@ import {
   daysAgoIso,
   nextWeekdayAt,
   toDateInputValue,
-  localDatePartsInZone,
+  calendarDaysBetween,
   overlaps,
   formatDateRange,
   formatSlotMeta,
@@ -152,7 +152,9 @@ const bookingStore = createBookingStore({
   onChange: ({ problem, original }) => {
     storageProblem = problem;
     originalStorage = original;
-    document.getElementById("recoverDataBtn").hidden = original === null;
+    // Offer the raw original only while it is the damaged value being kept
+    // aside (as introduced in ceb82a1); a healthy save is covered by Eksport JSON.
+    document.getElementById("recoverDataBtn").hidden = !(problem === "invalid" && original !== null);
     document.getElementById("retrySaveBtn").hidden = !problem;
     document.getElementById("reloadStorageBtn").hidden = !problem;
     document.getElementById("retrySaveBtn").disabled = problem === "read" || problem === "conflict";
@@ -186,7 +188,7 @@ function buildSeedWithDemoData() {
       occupancyEndsAt: addMinutesIso(a1.start, 75),
       customerName: "Jan Klient",
       customerEmail: "jan@example.com",
-      phone: "+48 500 111 222",
+      phone: "+48 000 000 001",
       notesCustomer: "Preferuje spokojny pokój.",
       priority: "vip",
       status: "CONFIRMED",
@@ -201,7 +203,7 @@ function buildSeedWithDemoData() {
       occupancyEndsAt: addMinutesIso(a2.start, 20),
       customerName: "Maja Test",
       customerEmail: "maja@example.com",
-      phone: "+48 500 222 333",
+      phone: "+48 000 000 002",
       notesCustomer: "Tylko szybka kontrola.",
       priority: "normal",
       status: "CONFIRMED",
@@ -216,7 +218,7 @@ function buildSeedWithDemoData() {
       occupancyEndsAt: addMinutesIso(a3.start, 55),
       customerName: "Ola Remote",
       customerEmail: "ola@example.com",
-      phone: "+48 500 444 555",
+      phone: "+48 000 000 003",
       notesCustomer: "Proszę link do spotkania wcześniej.",
       priority: "urgent",
       status: "CANCELLED",
@@ -231,7 +233,7 @@ function buildSeedWithDemoData() {
       serviceId: 2,
       customerName: "Basia Kolejka",
       customerEmail: "basia@example.com",
-      phone: "+48 500 777 888",
+      phone: "+48 000 000 004",
       notesCustomer: "Najlepiej po 16:00.",
       priority: "vip",
       desiredFrom: toDateInputValue(new Date()),
@@ -443,9 +445,8 @@ function renderAvailability() {
     return;
   }
 
-  const from = new Date(`${els.fromInput.value}T12:00:00`);
-  const to = new Date(`${els.toInput.value}T12:00:00`);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) {
+  const days = calendarDaysBetween(els.fromInput.value, els.toInput.value);
+  if (!days.length) {
     els.availabilityBoard.appendChild(emptyState("Zakres dat jest niepoprawny."));
     return;
   }
@@ -462,19 +463,20 @@ function renderAvailability() {
   daySelect.replaceChildren();
   const template = document.getElementById("dayColumnTemplate");
   const slotTemplate = document.getElementById("slotTemplate");
-  for (let cursor = new Date(from); cursor <= to; cursor.setDate(cursor.getDate() + 1)) {
-    const parts = localDatePartsInZone(cursor, resource.timeZone);
-    const dayKey = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+  for (const day of days) {
+    const dayKey = day.dateString;
+    // UTC noon of the named day, formatted in UTC, so labels match dayKey.
+    const labelDate = new Date(Date.UTC(day.year, day.month - 1, day.day, 12));
     const column = template.content.firstElementChild.cloneNode(true);
     column.dataset.day = dayKey;
-    const option = el("option", "", new Intl.DateTimeFormat("pl-PL", { timeZone: resource.timeZone, weekday: "short", day: "numeric", month: "short" }).format(cursor));
+    const option = el("option", "", new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(labelDate));
     option.value = dayKey; daySelect.appendChild(option);
     column.querySelector(".day-title").textContent = new Intl.DateTimeFormat("pl-PL", {
-      timeZone: resource.timeZone,
+      timeZone: "UTC",
       weekday: "long",
       day: "2-digit",
       month: "long",
-    }).format(cursor);
+    }).format(labelDate);
     const slots = grouped.get(dayKey) || [];
     const freeCount = slots.filter((slot) => !slot.blocked).length;
     column.querySelector(".day-meta").textContent = `${freeCount} wolnych slotów`;
@@ -523,7 +525,32 @@ function selectSlot(slot) {
   els.selectedSlotLabel.textContent = formatDateRange(slot.startsAt, slot.endsAt, resource?.timeZone);
   els.selectedSlotSubtext.textContent = `Specjalista: ${resource?.name || "-"} • strefa: ${resource?.timeZone || "-"}`;
   renderAvailability();
-  if (window.matchMedia("(max-width: 900px)").matches) els.bookingForm.scrollIntoView({ behavior: "smooth", block: "center" });
+  // renderAvailability rebuilt the board, so the chip that had focus is gone.
+  // Keep keyboard focus off <body>: on narrow screens follow the scroll to the
+  // form summary (the next Tab reaches the name field); otherwise return to
+  // the re-rendered selected chip.
+  if (window.matchMedia("(max-width: 900px)").matches) {
+    els.bookingForm.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("selectedSlotBox").focus({ preventScroll: true });
+  } else {
+    els.availabilityBoard.querySelector(".slot-chip.selected")?.focus();
+  }
+}
+
+// A selection stays only while its slot is part of the availability that is
+// shown now: inside the date range, passing the filters and not in the past.
+// A slot taken by another tab stays listed (blocked), so saving still reports
+// that conflict through createBooking/rescheduleAppointment.
+function dropSelectionMissingFromAvailability() {
+  const selected = state.selectedSlot;
+  if (!selected) return false;
+  const listed = state.availability.some((slot) => slot.startsAt === selected.startsAt
+    && slot.resourceId === selected.resourceId && slot.serviceId === selected.serviceId);
+  if (listed) return false;
+  state.selectedSlot = null;
+  els.selectedSlotLabel.textContent = "brak";
+  els.selectedSlotSubtext.textContent = "Wybrany termin nie jest już na liście dostępnych. Wybierz nowy slot.";
+  return true;
 }
 
 function rerenderAll() {
@@ -540,6 +567,7 @@ function rerenderAll() {
     excludeAppointmentId: state.rescheduleAppointmentId,
     includeBlocked: true,
   });
+  dropSelectionMissingFromAvailability();
   const service = getSelectedService();
   const resource = getSelectedResource();
   els.availabilityMeta.textContent = resource && service
@@ -718,6 +746,14 @@ function rescheduleAppointment() {
 }
 
 function handlePrimaryAction() {
+  if (state.selectedSlot) {
+    // Time may have passed since the slot was chosen; recompute before saving.
+    rerenderAll();
+    if (!state.selectedSlot) {
+      announce("Wybrany termin nie jest już dostępny. Wybierz nowy slot.", "muted");
+      return;
+    }
+  }
   if (state.rescheduleAppointmentId) {
     rescheduleAppointment();
   } else {
