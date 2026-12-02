@@ -105,6 +105,65 @@ describe("actual application bootstrap and persistence", () => {
     });
   });
 
+  describe("selected slot after the day changes", () => {
+    const saved = () => JSON.parse(localStorage.getItem(KEY));
+    const label = () => document.getElementById("selectedSlotLabel").textContent;
+    const setRange = (from, to) => {
+      document.getElementById("fromInput").value = from;
+      document.getElementById("toInput").value = to;
+      document.getElementById("toInput").dispatchEvent(new window.Event("change"));
+    };
+    const pickFirstFree = (day) => {
+      loadSlots();
+      document.querySelector(`#availabilityBoard [data-day="${day}"] .slot-chip:not([disabled])`).click();
+      document.getElementById("nameInput").value = "Synthetic Customer";
+      document.getElementById("emailInput").value = "synthetic@example.test";
+    };
+    const submit = () => document.getElementById("bookingForm").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T10:00:00Z") });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("keeps the selection when another day of the same range is shown", async () => {
+      await start();
+      setRange("2026-11-30", "2026-12-01");
+      pickFirstFree("2026-11-30"); // Mon 09:00 Warsaw
+      const before = saved().appointments.length;
+      const daySelect = document.getElementById("daySelect");
+      daySelect.value = "2026-12-01";
+      daySelect.dispatchEvent(new window.Event("change"));
+      expect(label()).toContain("30.11.2026, 09:00");
+      submit();
+      expect(saved().appointments).toHaveLength(before + 1);
+      expect(saved().appointments.at(-1).startsAt).toBe("2026-11-30T08:00:00.000Z");
+    });
+
+    it("drops the selection when the range no longer contains its day", async () => {
+      await start();
+      setRange("2026-11-30", "2026-12-01");
+      pickFirstFree("2026-11-30");
+      const before = localStorage.getItem(KEY);
+      setRange("2026-12-02", "2026-12-03");
+      expect(label()).toBe("brak");
+      submit();
+      expect(localStorage.getItem(KEY)).toBe(before);
+    });
+
+    it("refuses a slot that has passed since it was selected", async () => {
+      await start();
+      setRange("2026-11-20", "2026-11-20");
+      pickFirstFree("2026-11-20"); // Fri 11:00 Warsaw, one hour ahead
+      const before = localStorage.getItem(KEY);
+      vi.setSystemTime(new Date("2026-11-21T09:00:00Z")); // the next day
+      submit();
+      expect(localStorage.getItem(KEY)).toBe(before);
+      expect(label()).toBe("brak");
+      expect(document.getElementById("bookingStatus").textContent).toContain("nie jest już dostępny");
+    });
+  });
+
   it("rejects invalid nested rows instead of crashing the renderer", async () => {
     await start();
     const data = JSON.parse(localStorage.getItem(KEY));

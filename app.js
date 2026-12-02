@@ -526,6 +526,22 @@ function selectSlot(slot) {
   if (window.matchMedia("(max-width: 900px)").matches) els.bookingForm.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+// A selection stays only while its slot is part of the availability that is
+// shown now: inside the date range, passing the filters and not in the past.
+// A slot taken by another tab stays listed (blocked), so saving still reports
+// that conflict through createBooking/rescheduleAppointment.
+function dropSelectionMissingFromAvailability() {
+  const selected = state.selectedSlot;
+  if (!selected) return false;
+  const listed = state.availability.some((slot) => slot.startsAt === selected.startsAt
+    && slot.resourceId === selected.resourceId && slot.serviceId === selected.serviceId);
+  if (listed) return false;
+  state.selectedSlot = null;
+  els.selectedSlotLabel.textContent = "brak";
+  els.selectedSlotSubtext.textContent = "Wybrany termin nie jest już na liście dostępnych. Wybierz nowy slot.";
+  return true;
+}
+
 function rerenderAll() {
   refreshStateFromStorage();
   els.clientTimeZoneBadge.textContent = `Twoja strefa: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
@@ -540,6 +556,7 @@ function rerenderAll() {
     excludeAppointmentId: state.rescheduleAppointmentId,
     includeBlocked: true,
   });
+  dropSelectionMissingFromAvailability();
   const service = getSelectedService();
   const resource = getSelectedResource();
   els.availabilityMeta.textContent = resource && service
@@ -718,6 +735,14 @@ function rescheduleAppointment() {
 }
 
 function handlePrimaryAction() {
+  if (state.selectedSlot) {
+    // Time may have passed since the slot was chosen; recompute before saving.
+    rerenderAll();
+    if (!state.selectedSlot) {
+      announce("Wybrany termin nie jest już dostępny. Wybierz nowy slot.", "muted");
+      return;
+    }
+  }
   if (state.rescheduleAppointmentId) {
     rescheduleAppointment();
   } else {
