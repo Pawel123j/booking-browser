@@ -14,6 +14,15 @@ python -m http.server 8000 --directory _site
 
 Use Node.js 24.16 or later and Python 3 for the commands above. Open http://localhost:8000. Pick a service and specialist, choose a day and available time, then enter the demo customer's details. Use **Moje rezerwacje** to find a booking by email and cancel or reschedule it. Other tabs show the waiting list, simulated outbox, and operational metrics.
 
+GitHub Pages serves this project under `/booking-browser/`, not at the site root, so every asset path is relative. To preview it under the same prefix:
+
+```bash
+mkdir -p .pages-preview && ln -sfn ../_site .pages-preview/booking-browser
+python -m http.server 8000 --directory .pages-preview
+```
+
+Then open http://localhost:8000/booking-browser/.
+
 ![BookingFlow mobile booking flow](docs/screenshots/mobile.png)
 
 The screenshot is captured from the running app at a 390 × 844 viewport by the browser regression suite.
@@ -35,7 +44,7 @@ npm run build
 node --check app.js
 ```
 
-The unit tests cover date/time-zone helpers (including missing and repeated daylight-saving hours), slot generation, nested import validation, quota failures and preservation of corrupt storage. The browser suite serves the exact `_site` directory used by the Pages workflow and creates and reschedules a booking, tests invalid import preservation and quota recovery, checks keyboard tabs and mobile overflow, and runs axe on the booking screen.
+The unit tests cover date/time-zone helpers (including missing and repeated daylight-saving hours), slot generation, nested import validation, quota failures and preservation of corrupt storage. The browser suite serves the exact `_site` directory used by the Pages workflow and creates and reschedules a booking, tests invalid import preservation and quota recovery, checks keyboard tabs and mobile overflow, runs axe on the booking screen, and loads the site under the `/booking-browser/` prefix used by GitHub Pages.
 
 ```bash
 python -m venv .venv-e2e
