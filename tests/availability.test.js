@@ -114,6 +114,35 @@ describe("computeAvailability", () => {
   });
 });
 
+describe("computeAvailability: back-to-back appointments", () => {
+  // Monday 2026-07-06, Warsaw (UTC+2). 30 min + 15 min buffer, 15 min step.
+  // Occupancy is the half-open interval [startsAt, occupancyEndsAt).
+  const open = { ...resource, breakHours: {} };
+  const backToBack = { id: 1, durationMinutes: 30, bufferAfterMinutes: 15, slotStepMinutes: 15 };
+  const blockedTimes = (startsAt, occupancyEndsAt) => computeAvailability(backToBack, open, {
+    from: FROM, to: TO, now: NOW, includeBlocked: true,
+    appointments: [{ id: "edge", resourceId: 1, status: "CONFIRMED", startsAt, occupancyEndsAt }],
+  }).filter((slot) => slot.blocked).map((slot) => slot.startsAt.slice(11, 16));
+
+  it("frees a slot that starts exactly when the previous occupancy ends", () => {
+    // Previous 09:00–09:45 local: the 09:45 slot touches it and stays free.
+    expect(blockedTimes("2026-07-06T07:00:00.000Z", "2026-07-06T07:45:00.000Z")).toEqual(["07:00", "07:15", "07:30"]);
+  });
+
+  it("blocks that slot when the previous occupancy runs one minute longer", () => {
+    expect(blockedTimes("2026-07-06T07:00:00.000Z", "2026-07-06T07:46:00.000Z")).toEqual(["07:00", "07:15", "07:30", "07:45"]);
+  });
+
+  it("frees a slot whose buffer ends exactly when the next appointment starts", () => {
+    // Next visit at 10:15 local: the 09:30 slot occupies 09:30–10:15 and stays free.
+    expect(blockedTimes("2026-07-06T08:15:00.000Z", "2026-07-06T08:45:00.000Z")).toEqual(["07:45", "08:00", "08:15", "08:30"]);
+  });
+
+  it("blocks that slot when the next appointment starts one minute earlier", () => {
+    expect(blockedTimes("2026-07-06T08:14:00.000Z", "2026-07-06T08:45:00.000Z")).toEqual(["07:30", "07:45", "08:00", "08:15", "08:30"]);
+  });
+});
+
 describe("isWithinBreak", () => {
   it("detects a slot landing inside a break", () => {
     expect(isWithinBreak(resource, 1, 600, 630)).toBe(true); // 10:00–10:30 hits the 10:00–10:15 break

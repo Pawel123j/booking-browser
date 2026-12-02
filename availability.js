@@ -32,7 +32,8 @@ export function isWithinBreak(resource, weekday, slotStartMinute, slotEndMinute)
  * @param {string} options.from              - "YYYY-MM-DD"
  * @param {string} options.to                - "YYYY-MM-DD"
  * @param {Date}   [options.now]             - reference "now" (defaults to current time)
- * @param {Array}  [options.appointments]    - existing appointments to check conflicts against
+ * @param {Array}  [options.appointments]    - existing appointments to check conflicts against; occupancy
+ *                                             is [startsAt, occupancyEndsAt), so back-to-back visits may touch
  * @param {boolean}[options.morningOnly]
  * @param {boolean}[options.eveningOnly]
  * @param {string} [options.excludeAppointmentId] - ignore this appointment when checking conflicts
