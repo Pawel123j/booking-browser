@@ -49,6 +49,6 @@ jobs:
 
       - name: Sprawdź, czy moduły się parsują
         run: |
-          for f in app.js availability.js dateUtils.js dataStore.js storage.js; do
+          for f in app.js availability.js commitLock.js dateUtils.js dataStore.js storage.js; do
             node --check "$f" && echo "OK: $f"
           done
