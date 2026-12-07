@@ -12,6 +12,7 @@ import {
 import { createBookingStore } from "./storage.js";
 import { validateData } from "./dataStore.js";
 import { computeAvailability } from "./availability.js";
+import { withCommitLock } from "./commitLock.js";
 
 const STORAGE_KEY = "bookingflow-studio-v1";
 const THEME_KEY = "bookingflow-studio-theme";
@@ -994,7 +995,7 @@ function renderBookings() {
       cancelBtn.textContent = "Zamknięte";
     } else {
       rescheduleBtn.addEventListener("click", () => startRescheduleMode(item.id));
-      cancelBtn.addEventListener("click", () => cancelAppointment(item.id));
+      cancelBtn.addEventListener("click", () => withCommitLock(() => cancelAppointment(item.id)).catch(logCommitError));
     }
     els.appointmentsContainer.appendChild(node);
   });
@@ -1202,6 +1203,11 @@ function resetAllData() {
   rerenderAll();
 }
 
+function logCommitError(error) {
+  console.error(error);
+  announce("Nie udało się zapisać zmiany. Spróbuj ponownie.", "muted");
+}
+
 function bindEvents() {
   document.getElementById("reloadStorageBtn").addEventListener("click", () => {
     if (!confirm("Wczytać zapis ponownie? Niezapisane zmiany tej karty zostaną zastąpione. Najpierw zachowaj je przez Eksport JSON.")) return;
@@ -1224,9 +1230,11 @@ function bindEvents() {
   });
   els.bookingForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    handlePrimaryAction();
+    // Block a second submit from this tab while another tab holds the lock.
+    els.bookBtn.disabled = true;
+    withCommitLock(handlePrimaryAction).catch(logCommitError).finally(() => { els.bookBtn.disabled = false; });
   });
-  els.waitlistBtn.addEventListener("click", addToWaitlist);
+  els.waitlistBtn.addEventListener("click", () => withCommitLock(addToWaitlist).catch(logCommitError));
   els.clearModeBtn.addEventListener("click", () => {
     clearRescheduleMode();
     announce("Wyszedłem z trybu przełożenia.", "muted");
