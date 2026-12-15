@@ -8,6 +8,7 @@ import {
   overlaps,
   formatDateRange,
   formatSlotMeta,
+  localDatePartsInZone,
 } from "./dateUtils.js";
 import { createBookingStore } from "./storage.js";
 import { validateData } from "./dataStore.js";
@@ -323,6 +324,14 @@ function makeAppointment(base, dataset = state) {
     clientTimeZone: base.clientTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone,
     updatedAt: new Date().toISOString(),
   };
+}
+
+// Visit times are always named in the specialist's time zone, the same zone
+// the slot board uses, and labelled with it, whatever the browser's zone is.
+function formatVisitRange(startIso, endIso, resourceId) {
+  const timeZone = state.resources.find((resource) => resource.id === resourceId)?.timeZone;
+  const range = formatDateRange(startIso, endIso, timeZone);
+  return timeZone ? `${range} (${timeZone})` : range;
 }
 
 function makeReferenceCode() {
@@ -660,7 +669,7 @@ function createBooking() {
       "Twoja rezerwacja została potwierdzona.",
       `Usługa: ${appointment.serviceName}`,
       `Specjalista: ${appointment.resourceName}`,
-      `Termin: ${formatDateRange(appointment.startsAt, appointment.endsAt, resource.timeZone)}`,
+      `Termin: ${formatVisitRange(appointment.startsAt, appointment.endsAt, resource.id)}`,
       `Strefa klienta: ${appointment.clientTimeZone}`,
       `Kod rezerwacji: ${appointment.referenceCode}`,
     ].join("\n"),
@@ -695,6 +704,7 @@ function rescheduleAppointment() {
 
   const resource = getSelectedResource();
   const service = getSelectedService();
+  const freed = { resourceId: target.resourceId, serviceId: target.serviceId };
   const conflict = state.appointments.some((appointment) => {
     if (appointment.id === target.id || appointment.resourceId !== resource.id || appointment.status !== "CONFIRMED") return false;
     return overlaps(
@@ -731,7 +741,7 @@ function rescheduleAppointment() {
       `Cześć ${target.customerName},`,
       "",
       "Twoja rezerwacja została przełożona.",
-      `Nowy termin: ${formatDateRange(target.startsAt, target.endsAt, resource.timeZone)}`,
+      `Nowy termin: ${formatVisitRange(target.startsAt, target.endsAt, resource.id)}`,
       `Usługa: ${target.serviceName}`,
       `Specjalista: ${target.resourceName}`,
       `Kod rezerwacji: ${target.referenceCode}`,
@@ -739,6 +749,8 @@ function rescheduleAppointment() {
   });
 
   saveState();
+  // The old time is free now: offer it to the wait list, as a cancellation does.
+  tryPromoteWaitlist(freed.resourceId, freed.serviceId);
   const targetEmail = target.customerEmail;
   clearRescheduleMode();
   els.lookupEmailInput.value = targetEmail;
@@ -784,9 +796,14 @@ function startRescheduleMode(appointmentId) {
   els.notesInput.value = appointment.notesCustomer || "";
   els.lookupEmailInput.value = appointment.customerEmail;
 
-  const appointmentStart = new Date(appointment.startsAt);
-  els.fromInput.value = toDateInputValue(appointmentStart);
-  els.toInput.value = toDateInputValue(addDays(appointmentStart, 7));
+  // The range names calendar days in the specialist's zone, so start it on
+  // the visit's day there, not on the browser's local date of that instant.
+  const timeZone = state.resources.find((resource) => resource.id === appointment.resourceId)?.timeZone;
+  const { year, month, day } = localDatePartsInZone(new Date(appointment.startsAt), timeZone);
+  const visitDay = new Date(Date.UTC(year, month - 1, day));
+  const dateString = (date) => date.toISOString().slice(0, 10);
+  els.fromInput.value = dateString(visitDay);
+  els.toInput.value = dateString(new Date(visitDay.getTime() + 7 * 86_400_000));
   state.selectedSlot = null;
   announce(`Tryb przełożenia aktywny dla ${appointment.referenceCode}.`, "badge success");
   setActiveTab("bookings");
@@ -823,7 +840,11 @@ function updateModeBadge() {
 function cancelAppointment(appointmentId) {
   refreshStateFromStorage();
   const appointment = state.appointments.find((item) => item.id === appointmentId);
-  if (!appointment || appointment.status === "CANCELLED") return;
+  if (!appointment || appointment.status === "CANCELLED") {
+    announce("Ta rezerwacja jest już anulowana.", "muted");
+    rerenderAll();
+    return;
+  }
   appointment.status = "CANCELLED";
   appointment.cancelledAt = new Date().toISOString();
   appointment.updatedAt = new Date().toISOString();
@@ -836,7 +857,7 @@ function cancelAppointment(appointmentId) {
       "Twoja rezerwacja została anulowana.",
       `Usługa: ${appointment.serviceName}`,
       `Specjalista: ${appointment.resourceName}`,
-      `Termin: ${formatDateRange(appointment.startsAt, appointment.endsAt)}`,
+      `Termin: ${formatVisitRange(appointment.startsAt, appointment.endsAt, appointment.resourceId)}`,
       `Kod rezerwacji: ${appointment.referenceCode}`,
     ].join("\n"),
   });
@@ -869,6 +890,16 @@ function addToWaitlist() {
     return;
   }
   refreshStateFromStorage();
+  const email = payload.customerEmail.toLowerCase();
+  const alreadyWaiting = state.waitlist.some((entry) => entry.status === "WAITING"
+    && entry.serviceId === service.id && entry.resourceId === resource.id
+    && entry.customerEmail.toLowerCase() === email);
+  if (alreadyWaiting) {
+    els.lookupEmailInput.value = payload.customerEmail;
+    announce("Ten klient już czeka na tę usługę u tego specjalisty. Nie dodałem drugiego wpisu.", "muted");
+    rerenderAll();
+    return;
+  }
   state.waitlist.push({
     id: crypto.randomUUID(),
     serviceId: service.id,
@@ -940,7 +971,7 @@ function tryPromoteWaitlist(resourceId, serviceId) {
         `Cześć ${entry.customerName},`,
         "",
         "Wskoczyłeś z listy oczekujących na wolny slot.",
-        `Nowy termin: ${formatDateRange(chosen.startsAt, chosen.endsAt, resource.timeZone)}`,
+        `Nowy termin: ${formatVisitRange(chosen.startsAt, chosen.endsAt, resource.id)}`,
         `Specjalista: ${resource.name}`,
         `Usługa: ${service.name}`,
       ].join("\n"),
@@ -980,7 +1011,7 @@ function renderBookings() {
     const node = template.content.firstElementChild.cloneNode(true);
     node.querySelector(".appointment-title").textContent = `${item.serviceName} — ${item.resourceName}`;
     node.querySelector(".appointment-ref").textContent = item.referenceCode;
-    node.querySelector(".appointment-meta").textContent = formatDateRange(item.startsAt, item.endsAt);
+    node.querySelector(".appointment-meta").textContent = formatVisitRange(item.startsAt, item.endsAt, item.resourceId);
     node.querySelector(".appointment-extra").textContent = `${item.priority?.toUpperCase() || "NORMAL"} • ${item.phone || "brak telefonu"} • klient TZ ${item.clientTimeZone}`;
     node.querySelector(".appointment-notes").textContent = item.notesCustomer || "Brak notatki.";
     const status = node.querySelector(".appointment-status");

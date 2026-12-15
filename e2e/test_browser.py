@@ -7,11 +7,6 @@ from browser_support import browser, static_site, application
 
 REPO = Path(__file__).resolve().parents[1]
 
-@pytest.fixture(scope="session", autouse=True)
-def published_artifact():
-    subprocess.run(["npm", "run", "build"], cwd=REPO, check=True)
-
-
 def test_booking_create_reschedule_backup_restore_cancel(tmp_path):
     with static_site(REPO / "_site") as url,browser() as b:
         page=b.new_page(viewport={'width':1280,'height':900})
