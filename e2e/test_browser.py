@@ -163,3 +163,31 @@ def test_two_tabs_booking_same_slot_at_once_keep_one_booking():
         assert sorted(a['customerEmail'] for a in saved) == sorted(email for _, email in customers), saved
         assert len({a['startsAt'] for a in saved}) == 2, saved
         assert not errors, errors
+
+
+def test_board_moves_to_a_day_with_free_slots_once_the_shown_day_is_full():
+    # Regression (main CI 2026-12-15): after the shown day lost its last free
+    # slot, the board stayed on that day and showed only taken slots, so the
+    # next booking had nothing to click. Book out the shown day and check that
+    # the board switches to a day that still has a free slot.
+    with static_site(REPO / "_site") as url, browser() as b:
+        page = b.new_page(viewport={'width': 1280, 'height': 900})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(url)
+        free = page.locator('.day-column:not(.inactive-day) .slot-chip:not([disabled])')
+        free.first.wait_for()
+        first_day = page.locator('#daySelect').input_value()
+        for i in range(60):
+            if page.locator('#daySelect').input_value() != first_day:
+                break
+            free.first.click()
+            page.locator('#nameInput').fill(f'Pełny dzień {i}')
+            page.locator('#emailInput').fill(f'full-day-{i}@example.test')
+            page.locator('#phoneInput').fill('+48000000005')
+            page.locator('#bookBtn').click()
+            expect(page.locator('#bookingStatus')).to_contain_text('Gotowe')
+            expect(page.locator('#selectedSlotLabel')).to_have_text('brak')
+        assert page.locator('#daySelect').input_value() != first_day
+        expect(free.first).to_be_visible()
+        assert not errors, errors

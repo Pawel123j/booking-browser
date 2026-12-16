@@ -518,7 +518,14 @@ function renderAvailability() {
     }
     els.availabilityBoard.appendChild(column);
   }
-  daySelect.value = [...daySelect.options].some(option => option.value === previousDay) ? previousDay : (state.availability.find(slot => !slot.blocked)?.localDateString || daySelect.options[0]?.value || "");
+  // Stay on the day the user was looking at, unless nothing is selected and that
+  // day has no free slot left (e.g. another tab just took the last one): then
+  // jump to the first day that still has a free slot.
+  const firstFreeDay = state.availability.find(slot => !slot.blocked)?.localDateString;
+  const previousDayHasFree = (grouped.get(previousDay) || []).some(slot => !slot.blocked);
+  const keepPrevious = [...daySelect.options].some(option => option.value === previousDay)
+    && (state.selectedSlot || previousDayHasFree || !firstFreeDay);
+  daySelect.value = keepPrevious ? previousDay : (firstFreeDay || daySelect.options[0]?.value || "");
   const showDay = () => [...els.availabilityBoard.children].forEach(column => column.classList.toggle("inactive-day", column.dataset.day !== daySelect.value));
   daySelect.onchange = showDay;
   showDay();
